@@ -46,6 +46,9 @@ public class bbTeleop extends LinearOpMode {
     private double headingOffset = 0.0;
     private static final boolean FIELD_ORIENTED = true;
     private DcMotor motor;
+    private boolean upPressedLastTime = false;
+    private boolean downPressedLastTime = false;
+
     @Override
     public void runOpMode() {
         robot.init(this);
@@ -53,30 +56,48 @@ public class bbTeleop extends LinearOpMode {
 
         waitForStart();
         headingOffset = robot.odo.getHeading(AngleUnit.DEGREES);
-        boolean upPressedLastTime=false;
-        boolean downPressedLastTime=false;
         double power = 0;
 
         while (opModeIsActive()) {
 
 
-            double y = -gamepad1.left_stick_y; // Remember, Y stick is reversed!
-            double x = gamepad1.left_stick_x;
-            double rx = gamepad1.right_stick_x;
+            double y = deadzoneWithCurves(-gamepad1.left_stick_y); // Remember, Y stick is reversed!
+            double x = deadzoneWithCurves(gamepad1.left_stick_x);
+            double rx = deadzoneWithCurves(gamepad1.right_stick_x);
+
+            if (gamepad1.dpad_up) {
+                y=1;
+                x=0;
+            } else if (gamepad1.dpad_down) {
+                y=-1;
+                x=0;
+            } else if (gamepad1.dpad_left) {
+                y=0;
+                x=1;
+            } else if (gamepad1.dpad_right) {
+                y=0;
+                x=-1;
+            }
+
 
             double x_transformed = x;
             double y_transformed = y;
 
+
             if (FIELD_ORIENTED) {
                 double magnitude = Math.sqrt(y * y + x * x);
+
                 double angle = Math.atan2(y, x);
 
+
                 angle = angle - robot.odo.getPosition().getHeading(AngleUnit.RADIANS);
+                angle = angleSnap(angle);
                 telemetry.addData("Heading", robot.odo.getPosition().getHeading(AngleUnit.RADIANS));
 
                 x_transformed = Math.cos(angle) * magnitude;
                 y_transformed = Math.sin(angle) * magnitude;
             }
+
 
             if (gamepad1.a) {
 //                headingOffset = robot.odo.getHeading();
@@ -90,10 +111,20 @@ public class bbTeleop extends LinearOpMode {
             }
 
 
-            robot.leftFront.setPower(y_transformed + x_transformed * 1.1 + rx);
-            robot.leftBack.setPower(y_transformed - x_transformed * 1.1 + rx);
-            robot.rightFront.setPower(y_transformed - x_transformed * 1.1 - rx);
-            robot.rightBack.setPower(y_transformed + x_transformed * 1.1 - rx);
+            double scaleBy = Math.abs(y_transformed) + Math.abs(x_transformed) + Math.abs(rx);
+
+            if (scaleBy == 0.0) {
+                robot.leftFront.setPower(0.0);
+                robot.leftBack.setPower(0.0);
+                robot.rightFront.setPower(0.0);
+                robot.rightBack.setPower(0.0);
+            } else {
+                robot.leftFront.setPower((y_transformed + x_transformed + rx) / scaleBy);
+                robot.leftBack.setPower((y_transformed - x_transformed + rx) / scaleBy);
+                robot.rightFront.setPower((y_transformed - x_transformed - rx) / scaleBy);
+                robot.rightBack.setPower((y_transformed + x_transformed - rx) / scaleBy);
+            }
+
         // Ramp motor speeds till stop pressed.
 
             if (gamepad1.dpad_up && !upPressedLastTime) {
@@ -122,5 +153,43 @@ public class bbTeleop extends LinearOpMode {
             robot.tickSleep();
             robot.odo.update();
         }
+    }
+
+
+    public double angleSnap(double angle) {
+        double deadzone = Math.toRadians(5.0);
+        double sector = Math.PI / 2.0; // 90 degrees between cardinal directions
+
+        // 1. Find the nearest cardinal direction
+        double nearestCardinal = Math.round(angle / sector) * sector;
+
+        // 2. Find the signed offset from that cardinal direction (-PI/4 to +PI/4)
+        double offset = angle - nearestCardinal;
+
+        // Wrap offset safely to [-PI, PI] in case angle was outside [0, 2*PI]
+        offset = Math.atan2(Math.sin(offset), Math.cos(offset));
+
+        double snappedAngle;
+        if (Math.abs(offset) <= deadzone) {
+            // Snap directly to the cardinal direction
+            snappedAngle = nearestCardinal;
+        } else {
+            // Rescale the remaining range [deadzone, PI/4] -> [0, PI/4]
+            double maxOffset = sector / 2.0; // 45 degrees (PI/4)
+            double scaledOffset = Math.signum(offset) * ((Math.abs(offset) - deadzone) / (maxOffset - deadzone)) * maxOffset;
+            snappedAngle = nearestCardinal + scaledOffset;
+        }
+        return snappedAngle;
+    }
+
+    public double deadzoneWithCurves(double input) {
+        input = applyDeadzone(input, 0.1);
+        return (Math.pow(input, 3) * 0.7) + (input * 0.3);
+    }
+    public double applyDeadzone(double value, double deadzone) {
+        if (Math.abs(value) <= deadzone) {
+            return 0.0;
+        }
+        return Math.signum(value) * ((Math.abs(value) - deadzone) / (1.0 - deadzone));
     }
 }
