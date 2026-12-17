@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.bosch.BNO055IMU;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -163,6 +164,7 @@ public class bbRobot {
     public boolean disableLimits;
     public long nextWake = System.currentTimeMillis();
     public DcMotor leftFront, rightFront, leftBack, rightBack;
+    public Limelight3A limelight;
     GoBildaPinpointDriver odo;
     //FakeOdo odo = new FakeOdo();
     private Pose2D targetStartPose;
@@ -238,6 +240,14 @@ public class bbRobot {
         targetStartPose = odo.getPosition();
         targetEndPose = odo.getPosition();
         currentPose = odo.getPosition();
+
+        try {
+            limelight = hardwareMap.get(Limelight3A.class, "limelight");
+            limelight.pipelineSwitch(0);
+            limelight.start();
+        } catch (Exception e) {
+            telemetry.addData("Limelight", "Not connected: " + e.getMessage());
+        }
     }
 
     public double clamp( double value, double lower_limit, double upper_limit) {

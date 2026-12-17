@@ -28,19 +28,22 @@
  */
 
 package org.firstinspires.ftc.teamcode;
+
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
-import com.qualcomm.robotcore.util.Range;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 
-
+import java.util.List;
 
 @TeleOp(name="Robot: TeleOp A", group="Robot")
-
 public class bbTeleop extends LinearOpMode {
     public bbRobot robot = new bbRobot();
     private double headingOffset = 0.0;
@@ -48,6 +51,11 @@ public class bbTeleop extends LinearOpMode {
     private DcMotor motor;
     private boolean upPressedLastTime = false;
     private boolean downPressedLastTime = false;
+
+    private boolean isValidTarget(int id) {
+        return id == 42 || id == 43 || id == 44 || id == 45 ||
+               id == 34 || id == 35 || id == 36 || id == 37;
+    }
 
     @Override
     public void runOpMode() {
@@ -59,7 +67,6 @@ public class bbTeleop extends LinearOpMode {
         double power = 0;
 
         while (opModeIsActive()) {
-
 
             double y = deadzoneWithCurves(-gamepad1.left_stick_y); // Remember, Y stick is reversed!
             double x = deadzoneWithCurves(gamepad1.left_stick_x);
@@ -79,10 +86,8 @@ public class bbTeleop extends LinearOpMode {
                 x=-1;
             }
 
-
             double x_transformed = x;
             double y_transformed = y;
-
 
             if (FIELD_ORIENTED) {
                 double magnitude = Math.sqrt(y * y + x * x);
@@ -100,49 +105,34 @@ public class bbTeleop extends LinearOpMode {
 
 
             if (gamepad1.a) {
-//                headingOffset = robot.odo.getHeading();
                 robot.odo.setPosition(robot.zeroPose);
             }
-
-            if (gamepad1.right_trigger > 0.3) {
-                x_transformed = x_transformed * 0.2;
-                y_transformed = y_transformed * 0.2;
-                rx = rx * 0.2;
-            }
-
-
             double scaleBy = Math.abs(y_transformed) + Math.abs(x_transformed) + Math.abs(rx);
 
-            if (scaleBy == 0.0) {
-                robot.leftFront.setPower(0.0);
-                robot.leftBack.setPower(0.0);
-                robot.rightFront.setPower(0.0);
-                robot.rightBack.setPower(0.0);
-            } else {
-                robot.leftFront.setPower((y_transformed + x_transformed + rx) / scaleBy);
-                robot.leftBack.setPower((y_transformed - x_transformed + rx) / scaleBy);
-                robot.rightFront.setPower((y_transformed - x_transformed - rx) / scaleBy);
-                robot.rightBack.setPower((y_transformed + x_transformed - rx) / scaleBy);
+            if (gamepad1.right_trigger > 0.3) {
+                scaleBy=scaleBy * 0.2;
             }
 
-        // Ramp motor speeds till stop pressed.
 
+
+            robot.leftFront.setPower((y_transformed + x_transformed + rx) * scaleBy);
+            robot.leftBack.setPower((y_transformed - x_transformed + rx) * scaleBy);
+            robot.rightFront.setPower((y_transformed - x_transformed - rx) * scaleBy);
+            robot.rightBack.setPower((y_transformed + x_transformed - rx) * scaleBy);
+
+            // Ramp motor speeds till stop pressed.
             if (gamepad1.dpad_up && !upPressedLastTime) {
                 power = power + 0.1;
             }
             upPressedLastTime = gamepad1.dpad_up;
-            if (gamepad1.dpad_down  && !downPressedLastTime) {
+            if (gamepad1.dpad_down && !downPressedLastTime) {
                 power = power - 0.1;
             }
             downPressedLastTime = gamepad1.dpad_down;
-        
+
             motor.setPower(power);
             telemetry.addData("Power", power);
-            power = Range.clip(power,-1,1);
-
-
-            
-       
+            power = Range.clip(power, -1, 1);
 
             Pose2D currentPosition = robot.odo.getPosition();
             telemetry.addData("X", currentPosition.getX(DistanceUnit.CM));
